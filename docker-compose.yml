@@ -1,0 +1,149 @@
+x-app-env: &app-env
+  APP_NAME: NotificationService
+  APP_ENV: local
+  APP_KEY: "base64:soXpi+1eDtCPh+tHOA20vFQhKjJimn9RO29+eSJ4r0w="
+  APP_DEBUG: "true"
+  APP_URL: http://localhost:8080
+  LOG_CHANNEL: stderr
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_DATABASE: notifications
+  DB_USERNAME: notifications
+  DB_PASSWORD: notifications
+  CACHE_STORE: redis
+  SESSION_DRIVER: array
+  QUEUE_CONNECTION: sync
+  REDIS_CLIENT: phpredis
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: notifications
+  RABBITMQ_PASSWORD: notifications
+  RABBITMQ_VHOST: /
+  RABBITMQ_RETRY_DELAY_MS: "5000"
+  NOTIFICATION_MAX_ATTEMPTS: "3"
+  NOTIFICATION_IDEMPOTENCY_TTL: "86400"
+
+services:
+  app:
+    build:
+      context: .
+    environment:
+      <<: *app-env
+    ports:
+      - "8080:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+
+  outbox:
+    build:
+      context: .
+    environment:
+      <<: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["php", "artisan", "notifications:publish-outbox"]
+
+  worker:
+    build:
+      context: .
+    environment:
+      <<: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["php", "artisan", "notifications:consume"]
+
+  migrate:
+    build:
+      context: .
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: ["php", "artisan", "migrate", "--force"]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: notifications
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifications -d notifications"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: notifications
+      RABBITMQ_DEFAULT_PASS: notifications
+      RABBITMQ_DEFAULT_VHOST: /
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  test:
+    profiles:
+      - test
+    build:
+      context: .
+    environment:
+      <<: *app-env
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      RUN_RABBITMQ_TESTS: "true"
+      RABBITMQ_EXCHANGE: notifications.test.exchange
+      RABBITMQ_HIGH_QUEUE: notifications.test.high
+      RABBITMQ_NORMAL_QUEUE: notifications.test.normal
+      RABBITMQ_RETRY_HIGH_QUEUE: notifications.test.retry.high
+      RABBITMQ_RETRY_NORMAL_QUEUE: notifications.test.retry.normal
+      RABBITMQ_RETRY_DELAY_MS: "100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: ["php", "artisan", "test"]
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:

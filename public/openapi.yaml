@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: Notification Service API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /notification-batches:
+    post:
+      summary: Start a bulk notification batch
+      description: Creates queued notifications and persists outbox messages for RabbitMQ publication.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - channel
+                - priority
+                - message
+                - recipient_ids
+              properties:
+                channel:
+                  type: string
+                  enum: [sms, email]
+                priority:
+                  type: string
+                  enum: [transactional, marketing]
+                message:
+                  type: string
+                  maxLength: 5000
+                recipient_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 10000
+                  items:
+                    type: string
+                idempotency_key:
+                  type: string
+                  maxLength: 128
+      responses:
+        '202':
+          description: Batch accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchResponse'
+        '409':
+          description: Idempotency key conflict
+        '422':
+          description: Validation error
+  /subscribers/{subscriberId}/notifications:
+    get:
+      summary: Get subscriber notification history
+      parameters:
+        - in: path
+          name: subscriberId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Subscriber notifications with status history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+components:
+  schemas:
+    BatchResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            channel:
+              type: string
+              enum: [sms, email]
+            priority:
+              type: string
+              enum: [transactional, marketing]
+            recipients_count:
+              type: integer
+            notifications:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  subscriber_id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [queued, sent, delivered, discarded]
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        subscriber_id:
+          type: string
+        channel:
+          type: string
+          enum: [sms, email]
+        priority:
+          type: string
+          enum: [transactional, marketing]
+        message:
+          type: string
+        status:
+          type: string
+          enum: [queued, sent, delivered, discarded]
+        attempts:
+          type: integer
+        last_error:
+          type:
+            - string
+            - 'null'
+        sent_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        delivered_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        discarded_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+                enum: [queued, sent, delivered, discarded]
+              meta:
+                type:
+                  - object
+                  - 'null'
+              created_at:
+                type: string
+                format: date-time
