@@ -45,16 +45,16 @@ final class PublishNotificationOutboxCommand extends Command
                         'published_at' => now(),
                         'last_error' => null,
                     ])->save();
-                } catch (Throwable $exception) {
+                } catch (Throwable $throwable) {
                     $message->forceFill([
                         'attempts' => $message->attempts + 1,
-                        'last_error' => $exception->getMessage(),
+                        'last_error' => $throwable->getMessage(),
                     ])->save();
 
                     $this->warn(sprintf(
                         'Failed to publish outbox message %s: %s',
                         $message->id,
-                        $exception->getMessage(),
+                        $throwable->getMessage(),
                     ));
                 }
             });

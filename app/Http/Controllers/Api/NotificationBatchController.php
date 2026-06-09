@@ -19,9 +19,9 @@ final class NotificationBatchController extends Controller
                 $request->validated(),
                 $request->header('Idempotency-Key'),
             );
-        } catch (IdempotencyConflictException $exception) {
+        } catch (IdempotencyConflictException $idempotencyConflictException) {
             return response()->json([
-                'message' => $exception->getMessage(),
+                'message' => $idempotencyConflictException->getMessage(),
             ], 409);
         }
 
@@ -35,7 +35,7 @@ final class NotificationBatchController extends Controller
                     'id' => $notification->id,
                     'subscriber_id' => $notification->subscriber_id,
                     'status' => $notification->status->value,
-                ])->values(),
+                ])->values()->all(),
             ],
         ], 202);
     }

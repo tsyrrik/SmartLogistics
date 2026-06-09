@@ -1,58 +1,116 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Notification Service
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Микросервис массовой отправки SMS/Email уведомлений на PHP 8.4 и Laravel 13.
 
-## About Laravel
+## Возможности
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- API запуска массовой рассылки с каналом `sms|email`, приоритетом `transactional|marketing`, текстом и списком получателей.
+- Приоритезация через RabbitMQ: transactional сообщения обрабатываются раньше marketing очереди.
+- История уведомлений подписчика со статусами `queued`, `sent`, `delivered`, `discarded`.
+- At-least-once доставка через durable queues, manual ack и retry через RabbitMQ TTL/DLX.
+- Idempotency: повторный запрос с тем же `Idempotency-Key` возвращает тот же batch, конфликт тела запроса возвращает `409`.
+- Transactional outbox между PostgreSQL и RabbitMQ.
+- Mock-провайдеры SMS/Email и интеграционные тесты полного pipeline.
+- Quality gates: PHPUnit, Laravel Pint, Larastan/PHPStan и Rector.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Запуск
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+make up
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+После запуска:
 
-## Contributing
+- API: `http://localhost:8080`
+- OpenAPI: `http://localhost:8080/openapi.yaml`
+- RabbitMQ UI: `http://localhost:15672`
+- RabbitMQ login/password: `notifications` / `notifications`
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Проверить контейнеры:
 
-## Code of Conduct
+```bash
+make ps
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Остановить:
 
-## Security Vulnerabilities
+```bash
+make down
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Проверка API
 
-## License
+OpenAPI-описание доступно после запуска:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- `http://localhost:8080/openapi.yaml`
+
+Проверить полный сценарий создания и доставки уведомления:
+
+```bash
+make smoke
+```
+
+Поведение mock-провайдеров:
+
+- `recipient_ids: ["user-1"]` -> delivered.
+- `recipient_ids: ["invalid-user-1"]` -> discarded.
+- `recipient_ids: ["transient-user-1"]` -> первая попытка retry, следующая delivered.
+
+## Тесты
+
+Быстрый прогон без внешних сервисов:
+
+```bash
+make test-local
+```
+
+В этом режиме RabbitMQ pipeline tests пропускаются.
+
+Полный контейнерный прогон с PostgreSQL, Redis и RabbitMQ:
+
+```bash
+make test
+```
+
+Для `make test` используется отдельная PostgreSQL-БД `notifications_test`.
+
+Проверка форматирования:
+
+```bash
+make lint
+```
+
+Статический анализ:
+
+```bash
+make analyse
+```
+
+Rector dry-run:
+
+```bash
+make rector
+```
+
+Полная проверка:
+
+```bash
+make check
+```
+
+## Как устроена доставка
+
+1. `POST /api/v1/notification-batches` валидирует запрос и создает batch.
+2. В одной PostgreSQL транзакции создаются уведомления, начальные события статусов и outbox-сообщения.
+3. `notifications:publish-outbox` публикует outbox в RabbitMQ и отмечает `published_at`.
+4. `notifications:consume` сначала читает high queue, затем normal queue.
+5. Worker вызывает mock-провайдера, пишет `provider_calls`, меняет статус и добавляет событие истории.
+6. При временной ошибке сообщение уходит в retry queue и возвращается в рабочую очередь после TTL.
+
+## Архитектурные границы
+
+- Абсолютный exactly-once требует поддержки идемпотентности на стороне внешнего провайдера.
+- Приоритет означает, что worker сначала проверяет high queue; уже взятое marketing-сообщение не прерывается.
+- Outbox publisher не использует RabbitMQ publisher confirms; в production это стоит включить перед отметкой `published_at`.
+- В mock-провайдерах статус `delivered` выставляется синхронно; в реальном сервисе он обычно приходит через callback/webhook.
+- Для больших batch стоит добавить chunking/bulk insert и отдельный worker pool для transactional-трафика.

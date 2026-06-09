@@ -7,8 +7,7 @@ final readonly class DeliveryResult
     private function __construct(
         public string $state,
         public ?string $error = null,
-    ) {
-    }
+    ) {}
 
     public static function delivered(): self
     {

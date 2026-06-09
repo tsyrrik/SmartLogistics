@@ -39,12 +39,13 @@ final class ConsumeNotificationsCommand extends Command
             while ($limit === 0 || $processed < $limit) {
                 $message = $this->nextMessage($channel);
 
-                if ($message === null) {
+                if (! $message instanceof AMQPMessage) {
                     if ($this->option('once')) {
                         return self::SUCCESS;
                     }
 
                     sleep((int) $this->option('sleep'));
+
                     continue;
                 }
 
@@ -90,8 +91,8 @@ final class ConsumeNotificationsCommand extends Command
             }
 
             $message->ack();
-        } catch (Throwable $exception) {
-            $this->error('Notification message failed: '.$exception->getMessage());
+        } catch (Throwable $throwable) {
+            $this->error('Notification message failed: '.$throwable->getMessage());
             $message->nack(false, true);
         }
     }

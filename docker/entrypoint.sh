@@ -28,6 +28,11 @@ if [ ! -f .env ] && [ -f .env.example ]; then
     cp .env.example .env
 fi
 
+if [ -n "${APP_KEY:-}" ] && [ -f .env ]; then
+    sed -i "s|^APP_KEY=.*|APP_KEY=${APP_KEY}|" .env
+fi
+
 php artisan config:clear --no-interaction >/dev/null || true
+php artisan route:clear --no-interaction >/dev/null || true
 
 exec "$@"

@@ -127,6 +127,8 @@ services:
       <<: *app-env
       APP_ENV: testing
       APP_DEBUG: "true"
+      DB_HOST: postgres-test
+      DB_DATABASE: notifications_test
       RUN_RABBITMQ_TESTS: "true"
       RABBITMQ_EXCHANGE: notifications.test.exchange
       RABBITMQ_HIGH_QUEUE: notifications.test.high
@@ -135,7 +137,7 @@ services:
       RABBITMQ_RETRY_NORMAL_QUEUE: notifications.test.retry.normal
       RABBITMQ_RETRY_DELAY_MS: "100"
     depends_on:
-      postgres:
+      postgres-test:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -143,7 +145,41 @@ services:
         condition: service_healthy
     command: ["php", "artisan", "test"]
 
+  postgres-test:
+    profiles:
+      - test
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notifications_test
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: notifications
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifications -d notifications_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  tools:
+    profiles:
+      - tools
+    build:
+      context: .
+    environment:
+      <<: *app-env
+      APP_ENV: testing
+      CACHE_STORE: array
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      QUEUE_CONNECTION: sync
+      RUN_RABBITMQ_TESTS: "false"
+      SESSION_DRIVER: array
+    volumes:
+      - .:/var/www/html
+      - tools_vendor:/var/www/html/vendor
+    command: ["php", "-v"]
+
 volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+  tools_vendor:

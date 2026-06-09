@@ -76,7 +76,7 @@ final class RabbitMqNotificationPipelineTest extends TestCase
 
     private function skipWhenBrokerTestsDisabled(): void
     {
-        if (! filter_var(env('RUN_RABBITMQ_TESTS', false), FILTER_VALIDATE_BOOLEAN)) {
+        if (! config('notifications.rabbitmq_tests_enabled')) {
             $this->markTestSkipped('RabbitMQ pipeline tests are enabled only with RUN_RABBITMQ_TESTS=true.');
         }
     }

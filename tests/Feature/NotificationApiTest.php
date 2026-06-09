@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Feature;
 
 use App\Enums\NotificationStatus;
@@ -84,5 +86,26 @@ final class NotificationApiTest extends TestCase
         ], [
             'Idempotency-Key' => 'access-code-user-1',
         ])->assertConflict();
+    }
+
+    public function test_it_does_not_deduplicate_without_explicit_idempotency_key(): void
+    {
+        $payload = [
+            'channel' => 'sms',
+            'priority' => 'marketing',
+            'message' => 'Same campaign text',
+            'recipient_ids' => ['user-1'],
+        ];
+
+        $first = $this->postJson('/api/v1/notification-batches', $payload)->assertAccepted();
+        $second = $this->postJson('/api/v1/notification-batches', $payload)->assertAccepted();
+
+        $this->assertNotSame(
+            $first->json('data.id'),
+            $second->json('data.id'),
+        );
+        $this->assertDatabaseCount(NotificationBatch::class, 2);
+        $this->assertDatabaseCount(Notification::class, 2);
+        $this->assertDatabaseCount(NotificationOutboxMessage::class, 2);
     }
 }

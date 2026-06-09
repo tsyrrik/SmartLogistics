@@ -34,8 +34,8 @@ final class SubscriberNotificationController extends Controller
                     'status' => $event->status->value,
                     'meta' => $event->meta,
                     'created_at' => $event->created_at->toISOString(),
-                ])->values(),
-            ])->values(),
+                ])->values()->all(),
+            ])->values()->all(),
         ]);
     }
 }

@@ -15,13 +15,12 @@ final readonly class NotificationDeliveryService
     public function __construct(
         private NotificationProviderManager $providerManager,
         private NotificationStatusRecorder $statusRecorder,
-    ) {
-    }
+    ) {}
 
     public function deliver(string $notificationId): DeliveryResult
     {
         return Cache::lock('notification:delivery:'.$notificationId, 30)
-            ->block(5, fn () => $this->deliverLocked($notificationId));
+            ->block(5, fn (): DeliveryResult => $this->deliverLocked($notificationId));
     }
 
     private function deliverLocked(string $notificationId): DeliveryResult

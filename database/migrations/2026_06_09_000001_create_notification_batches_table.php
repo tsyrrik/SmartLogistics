@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('notification_batches', function (Blueprint $table): void {
             $table->uuid('id')->primary();
-            $table->string('idempotency_key', 128)->unique();
+            $table->string('idempotency_key', 128)->nullable()->unique();
             $table->string('request_hash', 64);
             $table->string('channel', 16);
             $table->string('priority', 32);

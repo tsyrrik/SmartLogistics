@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'idempotency_ttl' => (int) env('NOTIFICATION_IDEMPOTENCY_TTL', 86400),
     'max_attempts' => (int) env('NOTIFICATION_MAX_ATTEMPTS', 3),
+    'rabbitmq_tests_enabled' => (bool) env('RUN_RABBITMQ_TESTS', false),
 
     'rabbitmq' => [
         'host' => env('RABBITMQ_HOST', '127.0.0.1'),

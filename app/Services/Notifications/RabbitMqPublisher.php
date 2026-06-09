@@ -10,8 +10,7 @@ final readonly class RabbitMqPublisher
     public function __construct(
         private RabbitMqConnectionFactory $connectionFactory,
         private RabbitMqTopology $topology,
-    ) {
-    }
+    ) {}
 
     public function publishOutbox(NotificationOutboxMessage $outboxMessage): void
     {
